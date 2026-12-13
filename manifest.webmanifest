@@ -1,0 +1,19 @@
+{
+  "name": "PlankMas – AI Plank Coach",
+  "short_name": "PlankMas",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#102b22",
+  "theme_color": "#102b22",
+  "description": "Camera-based plank training and posture feedback.",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
