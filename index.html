@@ -496,12 +496,25 @@ try{const c=JSON.parse(localStorage.getItem('plankmas-challenge-v1')||'null');if
 const dayKey=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
 const bi=(en,es)=>lang==='es'?es:en;
 function challengeSave(){try{localStorage.setItem('plankmas-challenge-v1',JSON.stringify(challenge));}catch{}}
-function challengeTarget(c){const n=c.days.length+1;if(n%5===0)return {rest:true,goal:0,sets:0};const workouts=c.days.filter(d=>!d.rest);const last=workouts[workouts.length-1];const sets=Math.min(3,1+Math.floor(workouts.length/8));const goal=c.base;return {rest:false,goal,sets:last&&last.score!==null&&last.score<70?Math.max(1,sets-1):sets};}
-function challengeCredit(w){if(!challengeArmed||!challenge||challenge.days.length>=30||challenge.days.at(-1)?.date===dayKey())return;const target=challengeTarget(challenge);if(!target.rest&&exercise==='classic'&&workout.goal===target.goal&&w.sets>=target.sets&&w.observed>0){challenge.days.push({date:dayKey(),rest:false,score:scoreTracker.time>=3?scoreTracker.average:null,seconds:w.valid});challengeSave();}challengeArmed=false;}
+function challengeTarget(c){
+ const n=c.days.length+1;if(n%5===0)return {rest:true,goal:0,sets:0};
+ const workouts=c.days.filter(d=>!d.rest),last=workouts.at(-1),prev=workouts.at(-2);
+ let sets=last?.sets||1;
+ if(last&&Number.isFinite(last.score)&&last.score<70)sets=Math.max(1,sets-1);
+ else if(last&&prev&&last.sets===prev.sets&&last.sets===sets&&last.score>=85&&prev.score>=85&&last.quality>=85&&prev.quality>=85)sets=Math.min(3,sets+1);
+ return {rest:false,goal:c.base,sets};
+}
+function challengeCredit(w){
+ if(!challengeArmed||!challenge||challenge.days.length>=30||challenge.days.at(-1)?.date===dayKey())return;
+ const target=challengeTarget(challenge);
+ if(!target.rest&&exercise==='classic'&&workout.goal===target.goal&&w.sets>=target.sets&&w.observed>0){
+ challenge.days.push({date:dayKey(),rest:false,score:scoreTracker.time>=3?scoreTracker.average:null,quality:Math.min(100,Math.round(w.strictTime/w.observed*100)),seconds:w.valid,sets:target.sets});challengeSave();}
+ challengeArmed=false;
+}
 function challengeView(){
  const c=challenge,n=c?c.days.length:0,doneToday=c?.days.at(-1)?.date===dayKey();
  $('challengeTitle').textContent=bi('Your 30-day challenge','Tu reto de 30 días');
- $('challengeIntro').textContent=bi('Build consistency at your own pace. Every fifth day is recovery.','Entrena a tu ritmo. Cada quinto día es de recuperación.');
+ $('challengeIntro').textContent=bi('Build consistency at your own pace. Sets adapt to your technique. Every fifth day is recovery.','Entrena a tu ritmo. Las series se adaptan a tu técnica. Cada quinto día es de recuperación.');
  $('challengeLevelLabel').textContent=bi('Starting hold','Duración inicial');
  $('challengeLevel').hidden=!!c;$('challengeLevelLabel').hidden=!!c;$('challengeCreate').hidden=!!c;$('challengeCreate').textContent=bi('Start challenge','Empezar reto');
  $('challengeBody').hidden=!c;if(!c)return;
@@ -519,7 +532,16 @@ function personalStatsView(){
 $('challengeCreate').onclick=()=>{challenge={base:Number($('challengeLevel').value),days:[]};challengeSave();challengeView();};
 $('challengeReset').onclick=()=>{if(confirm(bi('Reset your challenge?','¿Reiniciar tu reto?'))){challenge=null;challengeArmed=false;challengeSave();challengeView();}};
 $('challengeTrain').onclick=()=>{if(!challenge||mode!=='idle'||challenge.days.length>=30||challenge.days.at(-1)?.date===dayKey())return;const t=challengeTarget(challenge);if(t.rest){challenge.days.push({date:dayKey(),rest:true});challengeSave();challengeView();return;}document.querySelector('[data-exercise="classic"]')?.click();$('goal').value=String(t.goal);$('sets').value=String(t.sets);reset();challengeArmed=true;navigate('train');};
-const originalHistoryView=historyView;historyView=function(){originalHistoryView();personalStatsView();challengeView();};
+function weeklyProgressView(){
+ const root=$('personalStats');let section=document.createElement('section');section.style.marginTop='22px';
+ const title=document.createElement('h2');title.textContent=bi('Your last 7 days','Tus últimos 7 días');section.append(title);
+ const days=Array.from({length:7},(_,i)=>{const d=new Date();d.setDate(d.getDate()-6+i);return {d,rows:history.filter(h=>new Date(h.date).toDateString()===d.toDateString())};});
+ const vals=days.map(x=>x.rows.reduce((s,h)=>s+(h.workoutValid??h.valid),0));const max=Math.max(1,...vals);
+ const bars=document.createElement('div');bars.style.cssText='display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px;align-items:end;text-align:center';
+ days.forEach((x,i)=>{const col=document.createElement('div'),num=document.createElement('small'),track=document.createElement('div'),bar=document.createElement('div'),label=document.createElement('small');num.textContent=Math.round(vals[i])+'s';track.style.cssText='height:90px;display:flex;align-items:flex-end;background:#ffffff0b;border-radius:8px;overflow:hidden';bar.style.cssText='width:100%;background:#86efac;border-radius:6px;height:'+Math.round(vals[i]/max*100)+'%';track.append(bar);label.textContent=x.d.toLocaleDateString(lang,{weekday:'short'});col.append(num,track,label);bars.append(col);});section.append(bars);
+ const p=document.createElement('p');p.className='muted';p.textContent=bi('Active days: ','Días activos: ')+vals.filter(v=>v>0).length+'/7 · '+bi('Valid time: ','Tiempo válido: ')+fmt(vals.reduce((a,b)=>a+b,0));section.append(p);root.append(section);
+}
+const originalHistoryView=historyView;historyView=function(){originalHistoryView();personalStatsView();weeklyProgressView();challengeView();};
 
 language();
 
